@@ -95,7 +95,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [answers, setAnswers] = useState<AnswerRecord[]>([])
   const answersRef = useRef<AnswerRecord[]>([]) // Ref to avoid stale closure in timer
-  const nextQuestionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const answerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [questionStart, setQuestionStart] = useState(Date.now())
   const [timeLeft, setTimeLeft] = useState(DEFAULT_TIME)
   const [timeElapsed, setTimeElapsed] = useState(0)
@@ -212,6 +212,8 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   }, [])
 
   function startWithPool(pool: Question[]) {
+    clearTimeout(answerTimerRef.current ?? undefined)
+    setIsSubmitting(false)
     setPoolError(null)
     setQuestionPool(pool)
     setAnswers([])
@@ -256,11 +258,11 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     if (timeLeft === 0 && phase === "playing" && !expiryHandled.current) {
       expiryHandled.current = true
       setTimerActive(false)
-      if (nextQuestionTimerRef.current) {
-        clearTimeout(nextQuestionTimerRef.current)
-        nextQuestionTimerRef.current = null
+      if (answerTimerRef.current) {
+        clearTimeout(answerTimerRef.current)
+        answerTimerRef.current = null
       }
-      setTimeout(() => handleSessionEnd(answersRef.current), 500)
+      answerTimerRef.current = setTimeout(() => handleSessionEnd(answersRef.current), 500)
     }
     if (timeLeft > 0) expiryHandled.current = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,6 +277,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
 
   async function handleStart() {
     if (activeOps.length === 0 || isLoadingPool) return
+    if (phase === "playing") handleAbandon()
     setIsLoadingPool(true)
 
     const config = buildConfig()
@@ -343,11 +346,10 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     answersRef.current = newAnswers
 
     if (selectedMode === "question based" && newAnswers.length >= selectedLength) {
-      setTimeout(() => handleSessionEnd(newAnswers), 400)
-      setIsSubmitting(false)
+      answerTimerRef.current = setTimeout(() => handleSessionEnd(newAnswers), 400)
       return
     }
-    nextQuestionTimerRef.current = setTimeout(() => {
+    answerTimerRef.current = setTimeout(() => {
       nextQuestion(questionPool, poolIndex)
       setIsSubmitting(false)
     }, 300)
@@ -406,6 +408,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   }
 
   function handleAbandon() {
+    clearTimeout(answerTimerRef.current ?? undefined)
     setTimerActive(false)
     setAnswers([])
     setCurrentQuestion(null)
@@ -434,16 +437,18 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     <div className="flex-1 flex flex-col items-center justify-center w-full text-text">
       {phase === "settings" ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-32 w-full">
-          <ControlBar
-            selectedType={selectedType}
-            onTypeChange={setSelectedType}
-            selectedDifficulty={selectedDifficulty}
-            onDifficultyChange={setSelectedDifficulty}
-            selectedLength={selectedLength}
-            onLengthChange={setSelectedLength}
-            selectedMode={selectedMode}
-            onModeChange={setSelectedMode}
-          />
+          <fieldset disabled={isLoadingPool} className="contents">
+            <ControlBar
+              selectedType={selectedType}
+              onTypeChange={setSelectedType}
+              selectedDifficulty={selectedDifficulty}
+              onDifficultyChange={setSelectedDifficulty}
+              selectedLength={selectedLength}
+              onLengthChange={setSelectedLength}
+              selectedMode={selectedMode}
+              onModeChange={setSelectedMode}
+            />
+          </fieldset>
           <button
             onClick={handleStart}
             disabled={isLoadingPool}
