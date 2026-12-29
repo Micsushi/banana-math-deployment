@@ -9,7 +9,7 @@ export default function NavLinks() {
   const linkClass = (href: string) => {
     const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href)
     return [
-      "text-2xl font-bold px-5 py-2 rounded-md transition-all duration-200",
+      "text-sm font-bold px-2 py-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center lg:text-2xl lg:px-5 rounded-md transition-all duration-200",
       isActive
         ? "text-[#E8C23A]"
         : "text-[#EDE6DA] hover:text-btn-background hover:bg-btn-background/[0.08]"
@@ -17,7 +17,7 @@ export default function NavLinks() {
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-1 lg:gap-4">
       <Link href="/" className={linkClass("/")}>
         Play
       </Link>

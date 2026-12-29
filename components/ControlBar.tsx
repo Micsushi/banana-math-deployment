@@ -23,10 +23,12 @@ type ControlBarProps = {
 }
 
 function VerticalPicker<T extends string>({
+  label,
   options,
   selected,
   onChange
 }: {
+  label: string
   options: T[]
   selected: T
   onChange: (val: T) => void
@@ -52,10 +54,15 @@ function VerticalPicker<T extends string>({
   const repeated = React.useMemo(() => Array(100).fill(options).flat(), [options])
 
   return (
-    <div className="flex flex-col items-center justify-center w-44">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-col items-center justify-center min-w-0 lg:w-44"
+    >
       <button
         onClick={handleUp}
-        className="text-muted p-1 transition-colors hover:text-btn-background"
+        aria-label={`Previous ${label}`}
+        className="text-muted p-1 max-lg:min-h-11 max-lg:min-w-11 transition-colors hover:text-btn-background"
       >
         <svg
           width="24"
@@ -70,7 +77,10 @@ function VerticalPicker<T extends string>({
           <path d="m18 15-6-6-6 6" />
         </svg>
       </button>
-      <div className="relative h-10 w-full overflow-hidden my-1">
+      <span role="status" className="sr-only">
+        {label}: {selected}
+      </span>
+      <div aria-hidden="true" className="relative h-10 w-full overflow-hidden my-1">
         <div
           className="absolute w-full flex flex-col transition-transform duration-300 ease-in-out"
           style={{ transform: `translateY(-${vIdx * 40}px)` }}
@@ -87,7 +97,8 @@ function VerticalPicker<T extends string>({
       </div>
       <button
         onClick={handleDown}
-        className="text-muted p-1 transition-colors hover:text-btn-background"
+        aria-label={`Next ${label}`}
+        className="text-muted p-1 max-lg:min-h-11 max-lg:min-w-11 transition-colors hover:text-btn-background"
       >
         <svg
           width="24"
@@ -136,25 +147,32 @@ export default function ControlBar({
   }, [selectedMode, lengthOptions, onLengthChange, selectedLength])
 
   return (
-    <div className="relative flex items-center justify-center gap-8 w-[850px] h-[140px] px-10 py-6 rounded-2xl text-sm font-medium text-muted bg-foreground/30 shadow-lg">
-      <VerticalPicker options={TYPES} selected={selectedType} onChange={onTypeChange} />
+    <div className="relative grid w-full max-w-[850px] grid-cols-2 items-center gap-x-3 gap-y-2 p-4 lg:flex lg:h-[140px] lg:justify-center lg:gap-8 lg:px-10 lg:py-6 rounded-2xl text-sm font-medium text-muted bg-foreground/30 shadow-lg">
+      <VerticalPicker
+        label="operation"
+        options={TYPES}
+        selected={selectedType}
+        onChange={onTypeChange}
+      />
 
-      <div className="w-1 h-16 bg-foreground mx-2 rounded-full" />
+      <div className="hidden lg:block w-1 h-16 bg-foreground mx-2 rounded-full" />
 
       <VerticalPicker
+        label="difficulty"
         options={DIFFICULTIES}
         selected={selectedDifficulty}
         onChange={onDifficultyChange}
       />
 
-      <div className="w-1 h-16 bg-foreground mx-2 rounded-full" />
+      <div className="hidden lg:block w-1 h-16 bg-foreground mx-2 rounded-full" />
 
-      <div className="flex items-center gap-4">
+      <div className="col-span-2 grid grid-cols-4 items-center gap-2 lg:flex lg:gap-4">
         {lengthOptions.map((val) => (
           <button
             key={val}
             onClick={() => onLengthChange(val)}
-            className={`px-3 py-1.5 text-4xl font-bold rounded-full transition-all duration-150 ${
+            aria-pressed={selectedLength === val}
+            className={`min-h-11 px-1 py-1.5 text-2xl font-bold lg:min-h-0 lg:px-3 lg:text-4xl rounded-full transition-all duration-150 ${
               selectedLength === val
                 ? "text-[hsl(50,100%,52%)]"
                 : "text-muted hover:text-[hsl(50,100%,52%)]"
@@ -165,11 +183,15 @@ export default function ControlBar({
         ))}
       </div>
 
-      <div ref={settingsRef} className="absolute top-3 right-3">
+      <div
+        ref={settingsRef}
+        className="col-span-2 flex flex-col items-end lg:absolute lg:inset-y-0 lg:right-3 lg:pt-3"
+      >
         <button
           onClick={() => setSettingsOpen((v) => !v)}
           title="Session options"
-          className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all ${
+          aria-expanded={settingsOpen}
+          className={`w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center rounded-lg transition-all ${
             settingsOpen
               ? "bg-[hsl(50,100%,52%)] text-black"
               : "text-muted hover:text-[hsl(50,100%,52%)]"
@@ -191,14 +213,15 @@ export default function ControlBar({
         </button>
 
         {settingsOpen && (
-          <div className="absolute top-0 left-full ml-3 w-56 bg-[#17150F] border border-[#2C2920] rounded-xl p-4 shadow-2xl z-50 flex flex-col gap-3">
+          <div className="mt-2 w-full max-w-56 lg:absolute lg:top-full lg:right-0 lg:w-56 2xl:top-3 2xl:left-full 2xl:right-auto 2xl:ml-3 2xl:mt-0 bg-[#17150F] border border-[#2C2920] rounded-xl p-4 shadow-2xl z-50 flex flex-col gap-3">
             <p className="text-xs text-[#C8BCAD] font-semibold uppercase tracking-wider">Mode</p>
             <div className="flex gap-2">
               {(["timed", "question based"] as Mode[]).map((m) => (
                 <button
                   key={m}
                   onClick={() => onModeChange(m)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-bold border transition-all capitalize ${
+                  aria-pressed={selectedMode === m}
+                  className={`flex-1 min-h-11 lg:min-h-0 py-2 rounded-lg text-sm font-bold border transition-all capitalize ${
                     selectedMode === m
                       ? "bg-[hsl(50,100%,52%)] text-black border-transparent"
                       : "border-[#2C2920] text-[#C8BCAD] hover:border-[hsl(50,100%,52%)]"

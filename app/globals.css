@@ -26,6 +26,19 @@
   }
 }
 
+@media (width < 640px) {
+  main:has(.banana-game) {
+    @apply px-3;
+  }
+}
+
+@media (width < 1024px) {
+  .banana-game button:focus-visible,
+  .site-navbar :is(a, button):focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-btn-background;
+  }
+}
+
 .animate-in {
   animation: animateIn 0.3s ease 0.15s both;
 }

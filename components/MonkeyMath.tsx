@@ -106,12 +106,26 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   const [isLoadingPool, setIsLoadingPool] = useState(false)
   const [poolError, setPoolError] = useState<string | null>(null)
 
+  const gameRef = useRef<HTMLDivElement>(null)
+  const startButtonRef = useRef<HTMLButtonElement>(null)
+  const breakdownButtonRef = useRef<HTMLButtonElement>(null)
+  const playAgainButtonRef = useRef<HTMLButtonElement>(null)
+  const moveFocusOnPhaseChange = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const prefetchRef = useRef<PrefetchState | null>(null)
 
   useEffect(() => {
     if (phase === "playing" && currentQuestion) {
       inputRef.current?.focus()
+    } else if (phase !== "playing" && moveFocusOnPhaseChange.current) {
+      moveFocusOnPhaseChange.current = false
+      if (document.activeElement === document.body) {
+        const target =
+          phase === "settings"
+            ? startButtonRef.current
+            : (breakdownButtonRef.current ?? playAgainButtonRef.current)
+        target?.focus()
+      }
     }
   }, [currentQuestion, phase])
 
@@ -355,7 +369,12 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     }, 300)
   }
 
+  function rememberGameFocus() {
+    moveFocusOnPhaseChange.current = gameRef.current?.contains(document.activeElement) ?? false
+  }
+
   async function handleSessionEnd(finalAnswers = answers) {
+    rememberGameFocus()
     setTimerActive(false)
     setPhase("results", "replace")
 
@@ -417,6 +436,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   }
 
   function handleBackToSettings() {
+    rememberGameFocus()
     setAnswers([])
     setCurrentQuestion(null)
     setGuestWarning(false)
@@ -425,8 +445,8 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
 
   function getBoxBackground() {
     if (phase === "settings") return "bg-transparent h-[320px]"
-    if (phase === "results") return "bg-foreground/30 shadow-lg py-12 w-[750px]"
-    return "bg-foreground/30 w-[650px] h-[450px] shadow-lg"
+    if (phase === "results") return "bg-foreground/30 shadow-lg w-full max-w-[750px] py-6 md:py-12"
+    return "bg-foreground/30 w-full max-w-[650px] min-h-64 px-5 py-8 md:h-[450px] md:p-0 shadow-lg"
   }
 
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false)
@@ -434,9 +454,12 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   const pct = totalCount > 0 ? (correctCount / totalCount) * 100 : 0
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center w-full text-text">
+    <div
+      ref={gameRef}
+      className="banana-game flex-1 flex flex-col items-center justify-center w-full py-6 lg:py-0 text-text"
+    >
       {phase === "settings" ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-32 w-full">
+        <div className="flex-1 flex flex-col items-center justify-center gap-6 lg:gap-32 w-full">
           <fieldset disabled={isLoadingPool} className="contents">
             <ControlBar
               selectedType={selectedType}
@@ -450,9 +473,10 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
             />
           </fieldset>
           <button
+            ref={startButtonRef}
             onClick={handleStart}
             disabled={isLoadingPool}
-            className="w-[350px] py-6 bg-btn-background-hover text-black text-3xl font-bold rounded-2xl shadow-xl hover:bg-btn-background hover:scale-105 transition-all active:scale-95 disabled:opacity-40"
+            className="w-full max-w-[350px] py-3 lg:py-6 bg-btn-background-hover text-black text-3xl font-bold rounded-2xl shadow-xl hover:bg-btn-background lg:hover:scale-105 transition-all active:scale-95 disabled:opacity-40"
           >
             {isLoadingPool ? "Loading..." : "Start"}
           </button>
@@ -463,11 +487,11 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
           )}
         </div>
       ) : phase === "playing" ? (
-        <div className="relative flex items-center justify-between w-[650px] h-[110px] px-12 py-6 rounded-2xl bg-foreground/30 shadow-lg text-[#EDE6DA] font-medium">
+        <div className="relative flex items-center justify-between w-full max-w-[650px] gap-2 px-3 py-3 md:h-[110px] md:gap-0 md:px-12 md:py-6 rounded-2xl bg-foreground/30 shadow-lg text-[#EDE6DA] font-medium">
           <div className="flex-1 flex justify-start">
             <button
               onClick={handleStart}
-              className="px-6 py-2 text-lg border-2 border-btn-background text-btn-background rounded-full hover:bg-btn-background/10 transition-all active:scale-95"
+              className="min-h-11 px-3 py-2 text-sm md:min-h-0 md:px-6 md:text-lg border-2 border-btn-background text-btn-background rounded-full hover:bg-btn-background/10 transition-all active:scale-95"
             >
               Restart
             </button>
@@ -479,7 +503,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
               </div>
             )}
             <div
-              className={`text-5xl font-bold tracking-widest text-center drop-shadow-md transition-colors duration-300 ${
+              className={`text-3xl md:text-5xl font-bold md:tracking-widest text-center drop-shadow-md transition-colors duration-300 ${
                 selectedMode === "timed" && timeLeft <= 5 ? "text-red-500" : "text-btn-background"
               }`}
             >
@@ -493,8 +517,11 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
           </div>
           <div className="flex-1 flex justify-end">
             <button
-              onClick={handleAbandon}
-              className="px-6 py-2 text-lg border-2 border-red-500 text-red-500 rounded-full hover:bg-red-500/10 transition-all active:scale-95"
+              onClick={() => {
+                rememberGameFocus()
+                handleAbandon()
+              }}
+              className="min-h-11 px-3 py-2 text-sm md:min-h-0 md:px-6 md:text-lg border-2 border-red-500 text-red-500 rounded-full hover:bg-red-500/10 transition-all active:scale-95"
             >
               Stop
             </button>
@@ -504,14 +531,14 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
 
       {phase !== "settings" && (
         <div
-          className={`Box flex flex-col items-center justify-center rounded-2xl mt-12 transition-all duration-300 ${getBoxBackground()}`}
+          className={`Box flex flex-col items-center justify-center rounded-2xl mt-4 md:mt-12 transition-all duration-300 ${getBoxBackground()}`}
         >
           {phase === "playing" && currentQuestion && (
             <form
               onSubmit={handleSubmit}
               className="flex flex-col items-center justify-center w-full"
             >
-              <p className="Problem text-text-active text-7xl pb-12 text-center font-bold">
+              <p className="Problem text-text-active max-w-full break-words text-5xl pb-6 md:text-7xl md:pb-12 text-center font-bold">
                 {currentQuestion.question_text}
               </p>
               <input
@@ -519,8 +546,9 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
                 value={userInput}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setUserInput(e.target.value)}
                 type="number"
+                aria-label={`Answer ${currentQuestion.question_text}`}
                 readOnly={isSubmitting}
-                className={`text-6xl w-80 rounded-xl p-4 mb-5 text-center focus:outline-none transition-all duration-100 ${
+                className={`text-5xl md:text-6xl w-full max-w-xs rounded-xl p-4 md:mb-5 text-center focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-btn-background transition-colors duration-100 ${
                   isCorrect === true
                     ? "bg-green-600 text-white"
                     : isCorrect === false
@@ -532,10 +560,10 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
           )}
 
           {phase === "results" && (
-            <div className="flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-500 gap-6 px-8 w-full">
-              <div className="flex items-center gap-12">
+            <div className="flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-500 gap-4 px-3 md:gap-6 md:px-8 w-full">
+              <div className="flex items-center gap-4 md:gap-12">
                 <div
-                  className="w-48 h-48 rounded-full shadow-lg border-8 border-[#2C2920] relative flex items-center justify-center"
+                  className="w-28 h-28 shrink-0 md:w-48 md:h-48 rounded-full shadow-lg border-8 border-[#2C2920] relative flex items-center justify-center"
                   style={{
                     background:
                       totalCount > 0
@@ -543,12 +571,12 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
                         : "#2C2920"
                   }}
                 >
-                  <div className="w-32 h-32 bg-[#17150F] rounded-full flex flex-col items-center justify-center shadow-inner">
+                  <div className="w-[4.5rem] h-[4.5rem] md:w-32 md:h-32 bg-[#17150F] rounded-full flex flex-col items-center justify-center shadow-inner">
                     <span className="text-3xl font-bold text-[#EDE6DA]">{pct.toFixed(0)}%</span>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-4 text-left text-2xl font-medium">
+                <div className="flex flex-col gap-2 text-left text-base font-medium md:gap-4 md:text-2xl">
                   <div className="flex items-center gap-3">
                     <div className="w-4 h-4 rounded-md bg-[hsl(50,100%,52%)]" />
                     <span className="text-[#EDE6DA]">
@@ -577,8 +605,10 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
               {answers.length > 0 && (
                 <div className="w-full">
                   <button
+                    ref={breakdownButtonRef}
+                    aria-expanded={isBreakdownOpen}
                     onClick={() => setIsBreakdownOpen(!isBreakdownOpen)}
-                    className="group w-full flex flex-col items-center gap-2 pt-4 border-t border-[#2C2920] hover:text-[#EDE6DA] transition-all"
+                    className="group w-full flex flex-col items-center min-h-11 gap-2 pt-4 border-t border-[#2C2920] hover:text-[#EDE6DA] transition-all"
                   >
                     <div className="flex items-center gap-2 text-muted text-lg">
                       Total Questions:{" "}
@@ -603,6 +633,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
                   </button>
 
                   <div
+                    aria-hidden={!isBreakdownOpen}
                     className={`grid transition-all duration-500 ease-in-out ${
                       isBreakdownOpen
                         ? "grid-rows-[1fr] opacity-100 mt-6"
@@ -610,8 +641,13 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <div className="max-h-60 overflow-y-auto rounded-xl border border-[#2C2920] bg-black/20">
-                        <table className="w-full text-sm">
+                      <div
+                        role="region"
+                        aria-label="Answer breakdown"
+                        tabIndex={isBreakdownOpen ? 0 : -1}
+                        className="max-h-60 overflow-y-auto rounded-xl border border-[#2C2920] bg-black/20 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-btn-background"
+                      >
+                        <table className="w-full text-sm max-md:text-xs max-md:[overflow-wrap:anywhere] max-md:[&_td]:px-1.5 max-md:[&_th]:px-1.5">
                           <thead className="sticky top-0 bg-[#211E17] z-10 shadow-sm">
                             <tr className="text-[#C8BCAD] text-left">
                               <th className="px-4 py-3 font-semibold">#</th>
@@ -654,16 +690,17 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
                 </div>
               )}
 
-              <div className="flex gap-4 w-full justify-center mt-4">
+              <div className="flex gap-3 w-full justify-center mt-2 md:gap-4 md:mt-4">
                 <button
                   onClick={handleBackToSettings}
-                  className="flex-1 max-w-[200px] rounded-full border-2 border-muted text-muted px-8 py-3 text-lg font-bold hover:bg-muted/10 transition-all active:scale-95"
+                  className="flex-1 max-w-[200px] rounded-full border-2 border-muted text-muted px-3 py-3 text-base font-bold md:px-8 md:text-lg hover:bg-muted/10 transition-all active:scale-95"
                 >
                   Back
                 </button>
                 <button
+                  ref={playAgainButtonRef}
                   onClick={handleStart}
-                  className="flex-1 max-w-[200px] rounded-full bg-btn-background px-8 py-3 text-lg font-bold text-black hover:bg-btn-background-hover transition-transform hover:scale-105 active:scale-95 shadow-lg"
+                  className="flex-1 max-w-[200px] rounded-full bg-btn-background px-3 py-3 text-base font-bold md:px-8 md:text-lg text-black hover:bg-btn-background-hover transition-transform md:hover:scale-105 active:scale-95 shadow-lg"
                 >
                   Play Again
                 </button>
