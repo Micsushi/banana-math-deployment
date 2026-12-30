@@ -71,6 +71,9 @@ export const createClient = async () => {
 
     const mockQueryBuilder: any = {
       _lastInserted: null,
+      _insertError: null,
+      _sessionId: null,
+      _userId: undefined,
       _context: "leaderboard", // default unless 'eq' changes it
       _modeFilter: null,
       _diffFilter: null,
@@ -85,12 +88,19 @@ export const createClient = async () => {
       upsert: () => mockQueryBuilder,
       range: () => mockQueryBuilder,
       in: () => mockQueryBuilder,
-      is: () => mockQueryBuilder,
+      is: (col: string, val: any) => {
+        if (col === "user_id") mockQueryBuilder._userId = val
+        return mockQueryBuilder
+      },
       gte: () => mockQueryBuilder,
       contains: () => mockQueryBuilder,
 
       insert: (data: any) => {
         if (data && typeof data === "object" && "correct_count" in data) {
+          if (data.id && mockSessions.some((session: any) => session.id === data.id)) {
+            mockQueryBuilder._insertError = { code: "23505" }
+            return mockQueryBuilder
+          }
           const inserted = {
             id: `mock-${Date.now()}`,
             completed_at: new Date().toISOString(),
@@ -106,7 +116,11 @@ export const createClient = async () => {
       },
 
       eq: (col: string, val: any) => {
-        if (col === "user_id") mockQueryBuilder._context = "sessions"
+        if (col === "id") mockQueryBuilder._sessionId = val
+        if (col === "user_id") {
+          mockQueryBuilder._context = "sessions"
+          mockQueryBuilder._userId = val
+        }
         if (col === "session_mode") mockQueryBuilder._modeFilter = val
         if (col === "difficulty") mockQueryBuilder._diffFilter = val
         if (col === "timeframe") mockQueryBuilder._timeframe = val
@@ -118,10 +132,21 @@ export const createClient = async () => {
 
       order: () => mockQueryBuilder,
 
-      single: async () => ({
-        data: { id: mockQueryBuilder._lastInserted?.id ?? "mock-session-id" },
-        error: null
-      }),
+      single: async () => {
+        if (mockQueryBuilder._sessionId) {
+          const existing = mockSessions.find(
+            (session: any) =>
+              session.id === mockQueryBuilder._sessionId &&
+              (mockQueryBuilder._userId === undefined ||
+                session.user_id === mockQueryBuilder._userId)
+          )
+          return { data: existing ? { id: existing.id } : null, error: null }
+        }
+        return {
+          data: { id: mockQueryBuilder._lastInserted?.id ?? "mock-session-id" },
+          error: mockQueryBuilder._insertError
+        }
+      },
 
       then: (resolve: any) => {
         if (mockQueryBuilder._context === "sessions") {

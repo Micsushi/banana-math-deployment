@@ -31,6 +31,7 @@ const SETTINGS_STORAGE_KEY = "banana_math_game_settings"
 type GamePhase = "settings" | "playing" | "results"
 
 interface AnswerRecord {
+  id?: string
   questionId: string
   userAnswer: string
   isCorrect: boolean
@@ -95,6 +96,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [answers, setAnswers] = useState<AnswerRecord[]>([])
   const answersRef = useRef<AnswerRecord[]>([]) // Ref to avoid stale closure in timer
+  const memberRoundId = useRef<string>()
   const answerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [questionStart, setQuestionStart] = useState(Date.now())
   const [timeLeft, setTimeLeft] = useState(DEFAULT_TIME)
@@ -226,6 +228,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
   }, [])
 
   function startWithPool(pool: Question[]) {
+    memberRoundId.current = isGuest ? undefined : crypto.randomUUID()
     clearTimeout(answerTimerRef.current ?? undefined)
     setIsSubmitting(false)
     setPoolError(null)
@@ -348,6 +351,7 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     }
 
     const record: AnswerRecord = {
+      ...(!isGuest && { id: crypto.randomUUID() }),
       questionId: currentQuestion.id,
       userAnswer: userInput.trim(),
       isCorrect: wasCorrect,
@@ -407,12 +411,20 @@ export default function MonkeyMath({ isGuest = true }: { isGuest?: boolean }) {
     }
 
     try {
-      const sessionId = await createSession(config, correct, total, finalT, selectedDifficulty)
+      const sessionId = await createSession(
+        config,
+        correct,
+        total,
+        finalT,
+        selectedDifficulty,
+        memberRoundId.current
+      )
 
       if (sessionId !== "mock-session-id") {
         await saveSessionAnswers(
           sessionId,
           finalAnswers.map((a) => ({
+            id: a.id,
             questionId: a.questionId,
             userAnswer: a.userAnswer,
             isCorrect: a.isCorrect,

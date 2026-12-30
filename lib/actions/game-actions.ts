@@ -42,7 +42,8 @@ export async function createSession(
   correctCount: number,
   totalCount: number,
   finalTime?: number,
-  difficulty: string = "Easy"
+  difficulty: string = "Easy",
+  roundId?: string
 ): Promise<string> {
   const supabase = await createClient()
 
@@ -56,6 +57,7 @@ export async function createSession(
   const { data, error } = await supabase
     .from("sessions")
     .insert({
+      ...(roundId && { id: roundId }),
       user_id: user?.id ?? null,
       category: config.category,
       operator_set: sortedOperatorSet,
@@ -78,6 +80,14 @@ export async function createSession(
     .select("id")
     .single()
 
+  if (roundId && error?.code === "23505") {
+    const existing = supabase.from("sessions").select("id").eq("id", roundId)
+    const { data: existingSession, error: lookupError } = await (
+      user ? existing.eq("user_id", user.id) : existing.is("user_id", null)
+    ).single()
+    if (!lookupError && existingSession) return existingSession.id
+  }
+
   if (error || !data) {
     console.error("DB error creating session:", error)
     return "mock-session-id"
@@ -92,6 +102,7 @@ export async function createSession(
 export async function saveSessionAnswers(
   sessionId: string,
   answers: Array<{
+    id?: string
     questionId: string
     userAnswer: string
     isCorrect: boolean
@@ -101,9 +112,15 @@ export async function saveSessionAnswers(
 ): Promise<void> {
   if (sessionId === "mock-session-id") return
 
+  const keyedAnswers = answers.filter((answer) => answer.id !== undefined).length
+  if (keyedAnswers > 0 && keyedAnswers !== answers.length) {
+    throw new TypeError("Answer batches must provide IDs for all answers or omit them for all")
+  }
+
   const supabase = await createClient()
 
   const rows = answers.map((a) => ({
+    ...(a.id !== undefined && { id: a.id }),
     session_id: sessionId,
     question_id: a.questionId,
     user_answer: a.userAnswer,
@@ -112,7 +129,10 @@ export async function saveSessionAnswers(
     order_in_session: a.orderInSession
   }))
 
-  const { error } = await supabase.from("session_answers").insert(rows)
+  const table = supabase.from("session_answers")
+  const { error } = await (keyedAnswers > 0
+    ? table.upsert(rows, { onConflict: "id", ignoreDuplicates: true })
+    : table.insert(rows))
 
   if (error) {
     console.error("Error saving session answers:", error)
