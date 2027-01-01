@@ -33,51 +33,45 @@ export function AuthAvailabilityField({
   >("idle")
   const [isFocused, setIsFocused] = useState(false)
   const [touched, setTouched] = useState(false)
-  const requestIdRef = useRef(0)
+  const debounceTimer = useRef<number>()
+  const lastCheck = useRef<{ query: string } | null>(null)
 
   const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)
 
-  const checkAvailability = useCallback(
-    async (nextValue = value) => {
-      const trimmedValue = nextValue.trim()
-      const requestId = requestIdRef.current + 1
-      requestIdRef.current = requestId
+  const checkAvailability = useCallback(async () => {
+    window.clearTimeout(debounceTimer.current)
+    const trimmedValue = value.trim()
 
-      if (!trimmedValue) {
-        setAvailabilityStatus("idle")
-        return
-      }
+    if (
+      !trimmedValue ||
+      (availabilityKind === "username" && (trimmedValue.length < 3 || isProfane(trimmedValue))) ||
+      (availabilityKind === "email" && !isValidEmail(trimmedValue))
+    ) {
+      return
+    }
 
-      if (availabilityKind === "username") {
-        if (trimmedValue.length < 3 || isProfane(trimmedValue)) {
-          setAvailabilityStatus("idle")
-          return
-        }
-      } else if (availabilityKind === "email") {
-        if (!isValidEmail(trimmedValue)) {
-          setAvailabilityStatus("idle")
-          return
-        }
-      }
+    const query = new URLSearchParams({ [availabilityKind]: trimmedValue }).toString()
+    if (lastCheck.current?.query === query) return
 
-      setAvailabilityStatus("checking")
+    const check = { query }
+    lastCheck.current = check
+    setAvailabilityStatus("checking")
 
-      try {
-        const params = new URLSearchParams({ [availabilityKind]: trimmedValue })
-        const response = await fetch(`/auth/availability?${params.toString()}`)
-        const data = await response.json()
+    try {
+      const response = await fetch(`/auth/availability?${query}`)
+      if (!response.ok) throw new Error("Availability check failed")
+      const data = await response.json()
 
-        if (requestIdRef.current !== requestId) return
-
-        const isAvailable = data?.[availabilityKind]?.available !== false
-        setAvailabilityStatus(isAvailable ? "available" : "taken")
-      } catch (_error) {
-        if (requestIdRef.current !== requestId) return
-        setAvailabilityStatus("idle")
-      }
-    },
-    [availabilityKind, value]
-  )
+      if (lastCheck.current !== check) return
+      const isAvailable = data?.[availabilityKind]?.available
+      if (typeof isAvailable !== "boolean") throw new Error("Availability result is missing")
+      setAvailabilityStatus(isAvailable ? "available" : "taken")
+    } catch {
+      if (lastCheck.current !== check) return
+      lastCheck.current = null
+      setAvailabilityStatus("idle")
+    }
+  }, [availabilityKind, value])
 
   const getRequirementColor = (fulfilled: boolean, isAvailability: boolean, label: string) => {
     const trimmed = value.trim()
@@ -99,15 +93,12 @@ export function AuthAvailabilityField({
   }
 
   useEffect(() => {
-    if (!value.trim()) {
-      setAvailabilityStatus("idle")
-      return
-    }
+    if (!value.trim()) return
 
     const timeout = window.setTimeout(() => {
-      void checkAvailability(value)
-    }, 5000) // Back to 5s as requested
-
+      void checkAvailability()
+    }, 5000)
+    debounceTimer.current = timeout
     return () => window.clearTimeout(timeout)
   }, [value, checkAvailability])
 
@@ -170,8 +161,12 @@ export function AuthAvailabilityField({
             void checkAvailability()
           }}
           onChange={(event) => {
-            setValue(event.target.value)
-            setAvailabilityStatus("idle")
+            const nextValue = event.target.value
+            if (nextValue.trim() !== value.trim()) {
+              lastCheck.current = null
+              setAvailabilityStatus("idle")
+            }
+            setValue(nextValue)
             setTouched(true)
           }}
           required
