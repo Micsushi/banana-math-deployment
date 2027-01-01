@@ -48,21 +48,35 @@ export async function checkAuthAvailability({
   const normalizedEmail = email?.trim().toLowerCase()
 
   if (normalizedUsername) {
-    const { data } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("username", normalizedUsername)
-      .maybeSingle()
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("username", normalizedUsername)
+        .maybeSingle()
 
-    result.username = { available: !data }
+      if (error === null && (data === null || data?.id)) {
+        result.username = { available: data === null }
+      }
+    } catch {
+      // Continue with any independent email lookup and leave the username unknown.
+    }
   }
 
   if (normalizedEmail) {
-    const { data } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
-    const exists =
-      data?.users?.some((user) => user.email?.toLowerCase() === normalizedEmail) ?? false
+    try {
+      const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
+      if (error || !Array.isArray(data?.users)) return result
 
-    result.email = { available: !exists }
+      const exists = data.users.some((user) => user.email?.toLowerCase() === normalizedEmail)
+      const complete =
+        data.nextPage === null && data.lastPage === 1 && data.total === data.users.length
+      if (exists || complete) {
+        result.email = { available: !exists }
+      }
+    } catch {
+      // Leave a failed advisory lookup unknown so the signup provider can decide.
+    }
   }
 
   return result
